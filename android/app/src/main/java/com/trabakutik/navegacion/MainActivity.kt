@@ -2,7 +2,10 @@ package com.trabakutik.navegacion
 
 import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -14,20 +17,35 @@ import android.widget.TextView
 
 // Pantalla única de la app de prueba: Empezar/Parar GuiaService. Sin mapa,
 // sin estética — solo para comprobar que el motor habla y pita con la
-// pantalla apagada.
+// pantalla apagada. El texto de detalle recibe, por un broadcast local,
+// el mismo diagnóstico que lleva la notificación, para poder ver qué está
+// pensando la guía sin depender solo de la voz.
 class MainActivity : Activity() {
 
-    private lateinit var estado: TextView
+    private lateinit var titulo: TextView
+    private lateinit var detalle: TextView
     private lateinit var boton: Button
     private var enMarcha = false
+
+    private val receptorEstado = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            detalle.text = intent?.getStringExtra(GuiaService.EXTRA_TEXTO) ?: return
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        estado = TextView(this).apply {
+        titulo = TextView(this).apply {
             text = "Parado"
             textSize = 20f
             gravity = Gravity.CENTER
+        }
+        detalle = TextView(this).apply {
+            text = ""
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(32, 16, 32, 16)
         }
         boton = Button(this).apply {
             text = "Empezar"
@@ -40,10 +58,27 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
-            addView(estado)
+            addView(titulo)
             addView(boton)
+            addView(detalle)
         }
         setContentView(raiz)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filtro = IntentFilter(GuiaService.ACCION_ESTADO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receptorEstado, filtro, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(receptorEstado, filtro)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        unregisterReceiver(receptorEstado)
     }
 
     private fun alPulsar() {
@@ -82,7 +117,7 @@ class MainActivity : Activity() {
         ) {
             empezar()
         } else {
-            estado.text = "Faltan permisos de ubicación"
+            titulo.text = "Faltan permisos de ubicación"
         }
     }
 
@@ -94,14 +129,15 @@ class MainActivity : Activity() {
             startService(intent)
         }
         enMarcha = true
-        estado.text = "Guiando"
+        titulo.text = "Guiando"
         boton.text = "Parar"
     }
 
     private fun detener() {
         stopService(Intent(this, GuiaService::class.java))
         enMarcha = false
-        estado.text = "Parado"
+        titulo.text = "Parado"
+        detalle.text = ""
         boton.text = "Empezar"
     }
 

@@ -19,7 +19,9 @@ import android.os.Looper
 import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import com.trabakutik.navegacion.engine.Accion
 import com.trabakutik.navegacion.engine.Aviso
+import com.trabakutik.navegacion.engine.EstadoGuia
 import com.trabakutik.navegacion.engine.Guia
 import com.trabakutik.navegacion.engine.Lado
 import com.trabakutik.navegacion.engine.Posicion
@@ -106,8 +108,39 @@ class GuiaService : Service() {
             rumbo = if (ubicacion.hasBearing()) ubicacion.bearing.toDouble() else null,
         )
         val avisos = guia.procesaPosicion(posicion)
-        actualizaNotificacion(ubicacion)
+        val estado = guia.estado(posicion)
+        val texto = textoEstado(estado)
+        actualizaNotificacion(texto)
+        emiteEstado(texto)
         avisos.forEach { atiendeAviso(it) }
+    }
+
+    private fun textoEstado(estado: EstadoGuia?): String {
+        if (estado == null) return "Esperando señal de GPS"
+        if (estado.fueraDeRuta) {
+            return "Fuera de ruta, a ${estado.distanciaAlTrazado.roundToInt()} m del trazado"
+        }
+        if (estado.ambiguo) {
+            return "Posición ambigua sobre la ruta"
+        }
+        val cruce = estado.proximoCruce
+        val baseTexto = "A ${estado.distanciaAlTrazado.roundToInt()} m del trazado"
+        if (cruce == null) return "$baseTexto · sin más cruces por delante"
+        val descripcion = when (cruce.accion) {
+            Accion.GIRA -> if (cruce.lado == Lado.DERECHA) "gira a la derecha" else "gira a la izquierda"
+            Accion.ROTONDA -> "rotonda, salida ${cruce.salida ?: "?"}"
+            Accion.SIGUE_RECTO -> "sigue recto"
+            Accion.SILENCIO -> "sin indicación"
+        }
+        return "$baseTexto · próximo: $descripcion en ${cruce.distanciaHastaCruce.roundToInt()} m"
+    }
+
+    private fun emiteEstado(texto: String) {
+        val intent = Intent(ACCION_ESTADO).apply {
+            setPackage(packageName)
+            putExtra(EXTRA_TEXTO, texto)
+        }
+        sendBroadcast(intent)
     }
 
     private fun atiendeAviso(aviso: Aviso) {
@@ -167,8 +200,7 @@ class GuiaService : Service() {
             .build()
     }
 
-    private fun actualizaNotificacion(ubicacion: Location) {
-        val texto = "lat=%.5f lon=%.5f".format(ubicacion.latitude, ubicacion.longitude)
+    private fun actualizaNotificacion(texto: String) {
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(ID_NOTIFICACION, construyeNotificacion(texto))
     }
@@ -176,5 +208,7 @@ class GuiaService : Service() {
     companion object {
         private const val ID_CANAL = "guia_navegacion"
         private const val ID_NOTIFICACION = 1
+        const val ACCION_ESTADO = "com.trabakutik.navegacion.ESTADO"
+        const val EXTRA_TEXTO = "texto"
     }
 }

@@ -194,7 +194,39 @@ function creaGuia(ruta, avisosCruce) {
     return avisos;
   }
 
-  return { procesaPosicion };
+  // Diagnóstico de solo lectura: no decide ni anuncia nada, no cambia ningún
+  // estado interno — es para poder ver por fuera (pantalla, notificación)
+  // qué está pensando la guía en este instante, sobre todo para la
+  // validación de campo (Fase 7), donde hace falta ver el progreso aunque
+  // no toque ningún aviso todavía.
+  function estado(posicion) {
+    if (!posicionValida(posicion)) return null;
+    const progreso = proyectaRuta(rutaPreparada, posicion.punto, progresoAnterior);
+
+    let proximoCruce = null;
+    for (let i = 0; i < cruces.length; i++) {
+      const entrada = cruces[i];
+      const distanciaHastaCruce = entrada.distancia - progreso.distanciaRecorrida;
+      if (distanciaHastaCruce < -5) continue;
+      proximoCruce = {
+        distanciaHastaCruce,
+        accion: entrada.resultado.accion,
+        ...(entrada.resultado.lado ? { lado: entrada.resultado.lado } : {}),
+        ...(entrada.resultado.salida ? { salida: entrada.resultado.salida } : {}),
+      };
+      break;
+    }
+
+    return {
+      distanciaRecorrida: progreso.distanciaRecorrida,
+      distanciaAlTrazado: progreso.distanciaAlTrazado,
+      fueraDeRuta,
+      ambiguo: progreso.ambiguo,
+      proximoCruce,
+    };
+  }
+
+  return { procesaPosicion, estado };
 }
 
 module.exports = {

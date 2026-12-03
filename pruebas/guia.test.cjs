@@ -131,6 +131,34 @@ test('una vez invertido el sentido, no se avisa de cruces del sentido original',
   assert.equal(giros.length, 0);
 });
 
+test('estado() informa del progreso y del próximo cruce sin anunciar ni cambiar nada', () => {
+  const guia = creaGuia(ruta, [cruceEnRuta]);
+  // Lejos de cualquier aviso todavía (muy antes de los 460 m de aviso temprano).
+  const lejosDelCruce = guia.estado(fijoEn(100, 1.3));
+  assert.ok(Math.abs(lejosDelCruce.distanciaRecorrida - 100) < 1);
+  assert.equal(lejosDelCruce.fueraDeRuta, false);
+  assert.equal(lejosDelCruce.ambiguo, false);
+  assert.ok(lejosDelCruce.distanciaAlTrazado < 1);
+  assert.equal(lejosDelCruce.proximoCruce.accion, 'gira');
+  assert.equal(lejosDelCruce.proximoCruce.lado, 'derecha');
+  assert.ok(Math.abs(lejosDelCruce.proximoCruce.distanciaHastaCruce - 400) < 1);
+
+  // Llamar a estado() no debe dejar rastro: procesaPosicion sigue avisando
+  // en el mismo punto exacto que si estado() nunca se hubiera llamado.
+  const giros = [];
+  for (let d = 100; d <= 520; d += 1) {
+    const avisos = guia.procesaPosicion(fijoEn(d, 1.3, d * 1000));
+    giros.push(...avisosDeTipo(avisos, 'giro').map((a) => ({ ...a, d })));
+  }
+  assert.equal(giros.length, 2);
+  assert.equal(giros[0].d, 460);
+  assert.equal(giros[1].d, 492);
+
+  // Después del cruce, ya no hay próximo cruce que anunciar.
+  const trasElCruce = guia.estado(fijoEn(510, 1.3));
+  assert.equal(trasElCruce.proximoCruce, null);
+});
+
 test('una posición sin precisión declarada se descarta sin reventar', () => {
   const guia = creaGuia(ruta, [cruceEnRuta]);
   const sinPrecision = { punto: { lat: 0, lon: 0 }, instante: 0, precision: NaN };

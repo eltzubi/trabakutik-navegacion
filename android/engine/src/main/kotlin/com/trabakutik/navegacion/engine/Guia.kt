@@ -44,6 +44,21 @@ data class Aviso(
     val pitidos: Int,
 )
 
+data class ProximoCruce(
+    val distanciaHastaCruce: Double,
+    val accion: Accion,
+    val lado: Lado? = null,
+    val salida: Int? = null,
+)
+
+data class EstadoGuia(
+    val distanciaRecorrida: Double,
+    val distanciaAlTrazado: Double,
+    val fueraDeRuta: Boolean,
+    val ambiguo: Boolean,
+    val proximoCruce: ProximoCruce?,
+)
+
 data class Ruta(val puntos: List<Punto>)
 data class CruceEnRuta(val distancia: Double, val resultado: ResultadoCruce)
 
@@ -198,5 +213,35 @@ class Guia(ruta: Ruta, avisosCruce: List<CruceEnRuta>) {
 
         progresoAnterior = progreso.distanciaRecorrida
         return avisos
+    }
+
+    // Diagnóstico de solo lectura: no decide ni anuncia nada, no cambia
+    // ningún estado interno — para ver por fuera (pantalla, notificación)
+    // qué está pensando la guía en este instante, sobre todo para la
+    // validación de campo (Fase 7).
+    fun estado(posicion: Posicion): EstadoGuia? {
+        if (!posicionValida(posicion)) return null
+        val progreso = proyectaRuta(rutaPreparada, posicion.punto, progresoAnterior)
+
+        var proximoCruce: ProximoCruce? = null
+        for (entrada in cruces) {
+            val distanciaHastaCruce = entrada.distancia - progreso.distanciaRecorrida
+            if (distanciaHastaCruce < -5) continue
+            proximoCruce = ProximoCruce(
+                distanciaHastaCruce = distanciaHastaCruce,
+                accion = entrada.resultado.accion,
+                lado = entrada.resultado.lado,
+                salida = entrada.resultado.salida,
+            )
+            break
+        }
+
+        return EstadoGuia(
+            distanciaRecorrida = progreso.distanciaRecorrida,
+            distanciaAlTrazado = progreso.distanciaAlTrazado,
+            fueraDeRuta = fueraDeRuta,
+            ambiguo = progreso.ambiguo,
+            proximoCruce = proximoCruce,
+        )
     }
 }

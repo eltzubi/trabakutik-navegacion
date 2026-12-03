@@ -111,6 +111,33 @@ class GuiaTest {
     }
 
     @Test
+    fun `estado informa del progreso y del proximo cruce sin anunciar ni cambiar nada`() {
+        val guia = Guia(ruta, listOf(cruceEnRuta))
+        val lejosDelCruce = guia.estado(fijoEn(100.0, 1.3))!!
+        assertTrue(kotlin.math.abs(lejosDelCruce.distanciaRecorrida - 100.0) < 1.0)
+        assertEquals(false, lejosDelCruce.fueraDeRuta)
+        assertEquals(false, lejosDelCruce.ambiguo)
+        assertTrue(lejosDelCruce.distanciaAlTrazado < 1.0)
+        assertEquals(Accion.GIRA, lejosDelCruce.proximoCruce?.accion)
+        assertEquals(Lado.DERECHA, lejosDelCruce.proximoCruce?.lado)
+        assertTrue(kotlin.math.abs((lejosDelCruce.proximoCruce?.distanciaHastaCruce ?: 0.0) - 400.0) < 1.0)
+
+        val giros = mutableListOf<Pair<Double, Aviso>>()
+        var d = 100.0
+        while (d <= 520) {
+            val avisos = guia.procesaPosicion(fijoEn(d, 1.3, (d * 1000).toLong()))
+            avisos.deTipo(TipoAviso.GIRO).forEach { giros.add(d to it) }
+            d += 1
+        }
+        assertEquals(2, giros.size)
+        assertEquals(460.0, giros[0].first)
+        assertEquals(492.0, giros[1].first)
+
+        val trasElCruce = guia.estado(fijoEn(510.0, 1.3))!!
+        assertEquals(null, trasElCruce.proximoCruce)
+    }
+
+    @Test
     fun `una posicion sin precision declarada se descarta sin reventar`() {
         val guia = Guia(ruta, listOf(cruceEnRuta))
         val sinPrecision = Posicion(Punto(0.0, 0.0), 0L, Double.NaN)
