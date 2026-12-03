@@ -48,7 +48,16 @@ class GuiaService : Service() {
         guia = Guia(RutaPrueba.ruta, RutaPrueba.cruces)
 
         creaCanalNotificacion()
-        startForeground(ID_NOTIFICACION, construyeNotificacion("Esperando señal de GPS"))
+        val notificacionInicial = construyeNotificacion("Esperando señal de GPS")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                ID_NOTIFICACION,
+                notificacionInicial,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        } else {
+            startForeground(ID_NOTIFICACION, notificacionInicial)
+        }
 
         val power = getSystemService(POWER_SERVICE) as PowerManager
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "trabakutik-navegacion:guia").apply {
@@ -150,6 +159,7 @@ class GuiaService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, ID_CANAL)
+            .setSmallIcon(R.drawable.ic_notificacion)
             .setContentTitle("Trabakutik navegación (prueba)")
             .setContentText(texto)
             .setOngoing(true)
